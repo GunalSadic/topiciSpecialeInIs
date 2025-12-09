@@ -41,56 +41,81 @@ class SumoSimulator():
     """
 
     def __init__(self, params: dict, path_gen_params: dict, seed: int = 23423):
-        self.network_name        = params[kc.NETWORK_NAME]
-        self.sumo_type           = params[kc.SUMO_TYPE]
-        self.number_of_paths     = params[kc.NUMBER_OF_PATHS]
-        self.simulation_length   = params[kc.SIMULATION_TIMESTEPS]
+            self.network_name        = params[kc.NETWORK_NAME]
+            self.sumo_type           = params[kc.SUMO_TYPE]
+            self.number_of_paths     = params[kc.NUMBER_OF_PATHS]
+            self.simulation_length   = params[kc.SIMULATION_TIMESTEPS]
 
-        curr_dir = os.path.dirname(os.path.abspath(__file__))
+            # ---------------------------------------------------------
+            # 1. SETUP DIRECTORY STRUCTURE (Critical Fix)
+            # ---------------------------------------------------------
+            # Get the current directory (.../routerl/environment)
+            curr_dir = os.path.dirname(os.path.abspath(__file__))
+            
+            # Go up one level to find the 'routerl' root folder
+            self.routerl_dir = os.path.dirname(curr_dir) 
 
-        self.network_folder      = os.path.join(curr_dir,
-                                                kc.NETWORK_FOLDER).replace("$net$", self.network_name)
-        self.sumo_config_path    = os.path.join(curr_dir,
-                                                kc.SUMO_CONFIG_PATH).replace("$net$", self.network_name)
-        self.routes_xml_path     = os.path.join(curr_dir,
-                                                kc.ROU_FILE_PATH).replace("$net$", self.network_name)
-        self.sumo_fcd            = os.path.join(curr_dir,
-                                                kc.SUMO_FCD).replace("$net$", self.network_name)
-        self.detector_save_path  = os.path.join(curr_dir,
-                                                kc.DETECTORS_CSV_PATH).replace("$net$", self.network_name)
-        self.conn_file_path      = os.path.join(curr_dir,
-                                                kc.CONNECTION_FILE_PATH).replace("$net$", self.network_name)
-        self.edge_file_path      = os.path.join(curr_dir,
-                                                kc.EDGE_FILE_PATH).replace("$net$", self.network_name)
-        self.nod_file_path       = os.path.join(curr_dir,
-                                                kc.NOD_FILE_PATH).replace("$net$", self.network_name)
-        self.rou_xml_save_path   = os.path.join(curr_dir,
-                                                kc.ROUTE_XML_PATH).replace("$net$", self.network_name)
-        self.det_xml_save_path   = os.path.join(curr_dir,
-                                                kc.DETECTORS_XML_PATH).replace("$net$", self.network_name)
-        self.default_od_path     = os.path.join(curr_dir,
-                                                kc.DEFAULT_ODS_PATH)
-        
-        self.paths_csv_file_path = os.path.join(params[kc.RECORDS_FOLDER], kc.PATHS_CSV_FILE_NAME)
+            # Define the network directory where bucharest files live (.../routerl/networks/bucharest)
+            self.net_dir = os.path.join(self.routerl_dir, 'networks', self.network_name)
 
-        random.seed(seed)
+            # ---------------------------------------------------------
+            # 2. DEFINE NETWORK FILES (Force these to look in net_dir)
+            # ---------------------------------------------------------
+            # These three files are required to build the graph. 
+            # We force them to look in the 'networks' folder, not the 'environment' folder.
+            self.node_file_path = os.path.join(self.net_dir, f'{self.network_name}.nod.xml')
+            self.edge_file_path = os.path.join(self.net_dir, f'{self.network_name}.edg.xml')
+            self.conn_file_path = os.path.join(self.net_dir, f'{self.network_name}.con.xml')
+            
+            # Also map the '.rou.xml' to this folder if that's where you keep it
+            self.routes_xml_path = os.path.join(self.net_dir, f'{self.network_name}.rou.xml')
 
-        self.seed = seed
-        self.sumo_id = f"{random.randint(0, 1000)}"
-        self.sumo_connection = None
+            # ---------------------------------------------------------
+            # 3. DEFINE CONFIG & OUTPUT FILES
+            # ---------------------------------------------------------
+            # These usually stay in the environment folder or are defined by keychain constants
+            self.network_folder      = os.path.join(curr_dir,
+                                                    kc.NETWORK_FOLDER).replace("$net$", self.network_name)
+            self.sumo_config_path    = os.path.join(curr_dir,
+                                                    kc.SUMO_CONFIG_PATH).replace("$net$", self.network_name)
+            
+            self.sumo_fcd            = os.path.join(curr_dir,
+                                                    kc.SUMO_FCD).replace("$net$", self.network_name)
+            self.detector_save_path  = os.path.join(curr_dir,
+                                                    kc.DETECTORS_CSV_PATH).replace("$net$", self.network_name)
+            
+            # Redundant variable for compatibility with visualization functions (pointing to the correct file)
+            self.nod_file_path       = self.node_file_path
 
-        confirm_env_variable(kc.ENV_VAR, append="tools")
+            self.rou_xml_save_path   = os.path.join(curr_dir,
+                                                    kc.ROUTE_XML_PATH).replace("$net$", self.network_name)
+            self.det_xml_save_path   = os.path.join(curr_dir,
+                                                    kc.DETECTORS_XML_PATH).replace("$net$", self.network_name)
+            self.default_od_path     = os.path.join(curr_dir,
+                                                    kc.DEFAULT_ODS_PATH)
+            
+            self.paths_csv_file_path = os.path.join(params[kc.RECORDS_FOLDER], kc.PATHS_CSV_FILE_NAME)
 
-        if path_gen_params is not None:
-            self._get_paths(params, path_gen_params)
-            logging.info("[SUCCESS] Path generation completed.")
-        self._check_paths_ready()
-        self.detectors_name = self._get_detectors()
-        self.timestep = 0
-        self.route_id_cache = dict()
+            # ---------------------------------------------------------
+            # 4. STARTUP LOGIC
+            # ---------------------------------------------------------
+            random.seed(seed)
 
-        logging.info("[SUCCESS] Simulator is ready to simulate!")
+            self.seed = seed
+            self.sumo_id = f"{random.randint(0, 1000)}"
+            self.sumo_connection = None
 
+            confirm_env_variable(kc.ENV_VAR, append="tools")
+
+            if path_gen_params is not None:
+                self._get_paths(params, path_gen_params)
+                logging.info("[SUCCESS] Path generation completed.")
+            self._check_paths_ready()
+            self.detectors_name = self._get_detectors()
+            self.timestep = 0
+            self.route_id_cache = dict()
+
+            logging.info("[SUCCESS] Simulator is ready to simulate!")
     ################################
     ######## CONFIG CHECKS #########
     ################################
@@ -108,9 +133,36 @@ class SumoSimulator():
             
     def _get_paths(self, params: dict, path_gen_params: dict) -> None:
 
+
+        # --- DEBUG FILE PATHS ---
+        print(f"DEBUG: Conn File: {self.conn_file_path}")
+        print(f"DEBUG: Edge File: {self.edge_file_path}")
+        print(f"DEBUG: Node File (Arg 3): {self.routes_xml_path}")  # <--- CHECK THIS OUTPUT
+        # ------------------------
+
+
         # Build the network
-        network = jx.build_digraph(self.conn_file_path, self.edge_file_path, self.routes_xml_path)
+        network = jx.build_digraph(self.conn_file_path, self.edge_file_path, self.node_file_path)
         
+        # --- DEBUG START: FIND VALID NODES ---
+        print("\n" + "="*40)
+        print(f"DEBUG: Graph built. Total nodes available: {len(network.nodes)}")
+        
+        # Check if your specific node exists
+        my_node = '2488139573'
+        print(f"DEBUG: Is node '{my_node}' in the graph? {my_node in network.nodes}")
+
+        # PRINT 10 VALID NODES YOU CAN USE
+        import random
+        if len(network.nodes) > 0:
+            valid_sample = random.sample(list(network.nodes), min(10, len(network.nodes)))
+            print(f"DEBUG: Here are VALID node IDs you can put in your JSON:\n{valid_sample}")
+        else:
+            print("DEBUG: The graph is empty! Check your .nod.xml and .edg.xml files.")
+        print("="*40 + "\n")
+        # --- DEBUG END ---
+
+
         # Get origins and destinations
         origins = path_gen_params[kc.ORIGINS]
         destinations = path_gen_params[kc.DESTINATIONS]

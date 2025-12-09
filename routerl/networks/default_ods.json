@@ -61,6 +61,9 @@
     "manhattan": {
         "origins": ["-1087048475#0"],
         "destinations": ["587061846#4"]
+    },
+    "bucharest":{
+        "origins": ["10961755188"],
+        "destinations": ["11360905560"]
     }
-
 }

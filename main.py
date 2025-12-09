@@ -66,16 +66,16 @@ if __name__ == "__main__":
                 }
         },
         "simulator_parameters": {
-            "network_name": "two_route_yield"
+            "network_name": "bucharest",
+            "sumo_type": "sumo-gui"
         },
         "plotter_parameters": {
             "phases": [0, human_learning_episodes],
             "smooth_by": 50,
         },
-        "path_generation_parameters":
-            {
-                "number_of_paths": 2,
-                "beta": -5,
+        "path_generation_parameters":{
+            "number_of_paths": 1, 
+            "beta": -5,
             }
     }
 
